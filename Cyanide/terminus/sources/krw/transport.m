@@ -10,12 +10,12 @@
 #import <unistd.h>
 
 static NSString *const KRWTransportErrorDomain = @"com.0xjohnny.krw.transport";
-static const NSUInteger KRWLoadRetryLimit = 10;
+static const NSUInteger KRWLoadRetryLimit = 5;
 // H18/A19 ANE logs show the third concurrent pending carrier is rejected
 // with resource error 54 while the first two handles await unload. Leave room
 // for unload workers before admitting another model.
 static const NSUInteger KRWPendingUnloadHighWater = 2;
-static const useconds_t KRWLoadRetryDelayUS = 800 * 1000;
+static const useconds_t KRWLoadRetryDelayUS = 400 * 1000;
 static const int64_t KRWUnloadDelayNS = 1500 * NSEC_PER_MSEC;
 static const NSTimeInterval KRWLoadAdmissionTimeout = 30.0;
 static const NSTimeInterval KRWCloneLoadTimeout = 60.0;
