@@ -260,8 +260,10 @@ static BOOL KRWIsTransientResourceError(NSError *error) {
            ![seen containsObject:[NSValue valueWithNonretainedObject:cursor]]) {
         [seen addObject:[NSValue valueWithNonretainedObject:cursor]];
         if ([cursor.domain isEqualToString:@"com.apple.appleneuralengine"] &&
-            (cursor.code == 54 || cursor.code == 6)) {
-            // 54 is the pinned transient resource error. 6 is the
+            (cursor.code == 54 || cursor.code == 53 || cursor.code == 6)) {
+            // 54 is the pinned "no ANE resources" failure. 53 is the
+            // documented "no memory; retry under lower memory pressure"
+            // failure observed during H18 zero-carrier setup. 6 is the
             // createProgramInstance refusal observed on 24B156 when the
             // larger H12 read carrier arrives while zero-carrier programs
             // are still inside their post-load unload window.

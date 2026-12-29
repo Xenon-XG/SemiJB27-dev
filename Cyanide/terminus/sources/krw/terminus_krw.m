@@ -14,6 +14,7 @@
 #import <mach/mach.h>
 #import <mach/mach_host.h>
 #import <mach/mach_time.h>
+#import <os/proc.h>
 #import <sys/socket.h>
 #import <sys/mman.h>
 #import <sys/sysctl.h>
@@ -1451,6 +1452,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             [self emit:[NSString stringWithFormat:
                 @"KASLR DISCLOSURE starting (profile=%@, timeout=%us)",
                 KRWTargetProfileName(_profile), timeoutSeconds]];
+            size_t availableBeforeKASLR = os_proc_available_memory();
             _kaslrStartTicks = mach_absolute_time();
             status = kslide_resolve(kernelcachePath.fileSystemRepresentation,
                 writableDirectory.fileSystemRepresentation,
@@ -1473,6 +1475,36 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             return [self fail:[NSString stringWithFormat:
                 @"KASLR disclosure did not pass: %s",
                 kslide_last_reason()] code:12 error:error];
+        }
+        if (h18A19Target) {
+            const size_t minimumHeadroom = (size_t)1024 * 1024 * 1024;
+            size_t recoveryTarget = availableBeforeKASLR * 3 / 4;
+            if (recoveryTarget < minimumHeadroom)
+                recoveryTarget = minimumHeadroom;
+            size_t availableAfterKASLR = os_proc_available_memory();
+            [self emit:[NSString stringWithFormat:
+                @"ANE MEMORY_RECOVERY begin before=%llu current=%llu target=%llu timeout_ms=20000",
+                (unsigned long long)availableBeforeKASLR,
+                (unsigned long long)availableAfterKASLR,
+                (unsigned long long)recoveryTarget]];
+            unsigned waitCount = 0;
+            while (availableAfterKASLR < recoveryTarget &&
+                   waitCount < 80) {
+                usleep(250 * 1000);
+                ++waitCount;
+                availableAfterKASLR = os_proc_available_memory();
+            }
+            [self emit:[NSString stringWithFormat:
+                @"ANE MEMORY_RECOVERY done current=%llu target=%llu waited_ms=%u ready=%d",
+                (unsigned long long)availableAfterKASLR,
+                (unsigned long long)recoveryTarget,
+                waitCount * 250, availableAfterKASLR >= recoveryTarget]];
+            if (availableAfterKASLR < recoveryTarget) {
+                return [self fail:[NSString stringWithFormat:
+                    @"ANE headroom did not recover after KASLR grooming (%llu/%llu bytes)",
+                    (unsigned long long)availableAfterKASLR,
+                    (unsigned long long)recoveryTarget] code:12 error:error];
+            }
         }
         slide = result.slide;
         base = result.runtimeKernelBase;
