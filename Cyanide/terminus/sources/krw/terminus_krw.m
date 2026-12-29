@@ -1344,8 +1344,14 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             @"unsupported exact target %@/%@", machine, build]
                          code:11 error:error];
     }
+    BOOL h18A19Target = [machine isEqualToString:@"iPhone18,1"] &&
+        [build isEqualToString:@"24A446"];
+    [_transport setDrainPendingUnloadsBeforeEachLoad:h18A19Target];
     [self emit:[NSString stringWithFormat:@"TARGET %@",
         KRWTargetProfileName(_profile)]];
+    [self emit:[NSString stringWithFormat:
+        @"ANE load admission drain=%@",
+        h18A19Target ? @"enabled (iPhone18,1/24A446)" : @"disabled"]];
     if (![self loadTemplates:error]) return NO;
 
     NSDictionary<NSString *, id> *binding = CurrentBootBinding();

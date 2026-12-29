@@ -453,6 +453,7 @@ static BOOL KRWDirectLoadClonedModel(
     NSUInteger _sequence;
     BOOL _useH12CloneTransport;
     BOOL _stopReadRetriesAfterObservedStore;
+    BOOL _drainPendingUnloadsBeforeEachLoad;
     BOOL _started;
 }
 @end
@@ -523,6 +524,12 @@ static BOOL KRWDirectLoadClonedModel(
 - (void)setStopReadRetriesAfterObservedStore:(BOOL)enabled {
     @synchronized (self) {
         _stopReadRetriesAfterObservedStore = enabled;
+    }
+}
+
+- (void)setDrainPendingUnloadsBeforeEachLoad:(BOOL)enabled {
+    @synchronized (self) {
+        _drainPendingUnloadsBeforeEachLoad = enabled;
     }
 }
 
@@ -1086,18 +1093,19 @@ static BOOL KRWDirectLoadClonedModel(
     }
     [admissionLock lock];
     @try {
-        /* During socket setup, the read carrier can exhaust its retries if
-         * earlier setup stores are still unloading. Drain them before this
-         * read. Other profiles keep their original admission policy. */
-        if (_stopReadRetriesAfterObservedStore &&
-            [tag hasPrefix:@"read-"]) {
+        /* H18/A19 has a tight ANE model budget. A previously loaded model
+         * may still hold a program handle while its delayed unload is queued;
+         * drain before every subsequent load so a transient retry cannot keep
+         * the unload worker blocked behind @synchronized(self). This runs
+         * before taking that monitor, allowing performUnloadTicket to finish. */
+        if (_drainPendingUnloadsBeforeEachLoad) {
             KRWAppendLoadJournal([NSString stringWithFormat:
-                @"READ_ADMISSION_DRAIN state=begin tag=%@", tag]);
+                @"H18_ADMISSION_DRAIN state=begin tag=%@", tag]);
             BOOL drained = [self
                 drainPendingUnloadsWithTimeout:KRWLoadAdmissionTimeout
                                          error:error];
             KRWAppendLoadJournal([NSString stringWithFormat:
-                @"READ_ADMISSION_DRAIN state=done tag=%@ ok=%d error=%@",
+                @"H18_ADMISSION_DRAIN state=done tag=%@ ok=%d error=%@",
                 tag, drained,
                 drained ? @"none" : KRWErrorChain(error ? *error : nil)]);
             if (!drained) return nil;
