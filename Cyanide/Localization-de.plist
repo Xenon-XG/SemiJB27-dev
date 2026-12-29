@@ -1007,6 +1007,8 @@
 		<string>watchOS-Kopplungslimit</string>
 		<key>watchOS limit</key>
 		<string>watchOS-Limit</string>
+		<key>Export failed</key>
+		<string>Export fehlgeschlagen</string>
 	</dict>
 </dict>
 </plist>

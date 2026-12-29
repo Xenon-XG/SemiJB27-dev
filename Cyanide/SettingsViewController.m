@@ -17988,6 +17988,21 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
         [tv.trailingAnchor constraintEqualToAnchor:vc.view.trailingAnchor constant:-16.0],
     ]];
 
+    UIAction *copyAction = [UIAction actionWithTitle:@"Copy" image:nil identifier:nil
+                                               handler:^(__kindof UIAction * _Nonnull action) {
+        UIPasteboard.generalPasteboard.string = text;
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Copied" message:nil
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+        [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [vc presentViewController:ac animated:YES completion:^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                [ac dismissViewControllerAnimated:YES completion:nil];
+            });
+        }];
+    }];
+    vc.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithPrimaryAction:copyAction];
+
     [self.navigationController pushViewController:vc animated:YES];
 }
 

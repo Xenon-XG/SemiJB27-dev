@@ -59,6 +59,75 @@
         [_logView.leadingAnchor  constraintEqualToAnchor:self.view.leadingAnchor],
         [_logView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
     ]];
+
+    [self installLogActions];
+}
+
+// Copy / Export for the whole log. The Log tab is also presented modally as
+// "Run Exploit", where the caller installs a Done item on the right before
+// presenting; keep that item and add ours to its left.
+- (void)installLogActions {
+    UIBarButtonItem *copyItem = [[UIBarButtonItem alloc] initWithTitle:@"Copy"
+                                                                 style:UIBarButtonItemStylePlain
+                                                                target:self
+                                                                action:@selector(copyLogTapped)];
+    UIBarButtonItem *exportItem = [[UIBarButtonItem alloc] initWithTitle:@"Export"
+                                                                   style:UIBarButtonItemStylePlain
+                                                                  target:self
+                                                                  action:@selector(exportLogTapped)];
+    NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray array];
+    UIBarButtonItem *existing = self.navigationItem.rightBarButtonItem;
+    if (existing && existing != copyItem && existing != exportItem)
+        [items addObject:existing];
+    [items addObject:copyItem];
+    [items addObject:exportItem];
+    self.navigationItem.rightBarButtonItems = items;
+}
+
+- (void)copyLogTapped {
+    NSString *text = log_inapp_buffer_snapshot() ?: @"";
+    UIPasteboard.generalPasteboard.string = text;
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Copied"
+                                                                 message:nil
+                                                          preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:ac animated:YES completion:^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [ac dismissViewControllerAnimated:YES completion:nil];
+        });
+    }];
+}
+
+- (void)exportLogTapped {
+    NSString *snapshot = log_inapp_buffer_snapshot() ?: @"";
+    NSDateFormatter *df = [[NSDateFormatter alloc] init];
+    df.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    df.dateFormat = @"yyyyMMdd-HHmmss";
+    NSString *stamp = [df stringFromDate:[NSDate date]];
+    NSString *name = [NSString stringWithFormat:@"SemiJB27-log-%@.log", stamp];
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
+
+    NSData *data = [snapshot dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data) data = [snapshot dataUsingEncoding:NSISOLatin1StringEncoding];
+    if (![data writeToFile:path atomically:YES]) {
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Export failed"
+                                                                     message:nil
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+        [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:ac animated:YES completion:nil];
+        return;
+    }
+
+    UIActivityViewController *vc = [[UIActivityViewController alloc]
+        initWithActivityItems:@[[NSURL fileURLWithPath:path]] applicationActivities:nil];
+    UIPopoverPresentationController *popover = vc.popoverPresentationController;
+    if (popover) {
+        popover.sourceView = self.view;
+        popover.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds),
+                                        CGRectGetMidY(self.view.bounds), 1.0, 1.0);
+        popover.permittedArrowDirections = 0;
+    }
+    [self presentViewController:vc animated:YES completion:nil];
 }
 
 - (NSAttributedString *)buildBannerText {

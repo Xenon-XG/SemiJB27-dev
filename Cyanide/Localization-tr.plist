@@ -1007,6 +1007,8 @@
 		<string>Yenilikler</string>
 		<key>Working</key>
 		<string>Çalışıyor</string>
+		<key>Export failed</key>
+		<string>Dışa aktarma başarısız</string>
 	</dict>
 </dict>
 </plist>

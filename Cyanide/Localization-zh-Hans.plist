@@ -1007,6 +1007,8 @@
 		<string>watchOS 配对限制</string>
 		<key>watchOS limit</key>
 		<string>watchOS 限制</string>
+		<key>Export failed</key>
+		<string>导出失败</string>
 	</dict>
 </dict>
 </plist>

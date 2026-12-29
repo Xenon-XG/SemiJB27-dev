@@ -5,6 +5,7 @@
 
 #import "SemiJBViewController.h"
 #import "SemiJBManager.h"
+#import "../LogTextView.h"
 
 @interface SemiJBViewController ()
 
@@ -103,11 +104,62 @@
     [self.reportView.heightAnchor constraintEqualToConstant:260].active = YES;
     [stack addArrangedSubview:self.reportView];
 
+    UIStackView *logRow = [[UIStackView alloc] init];
+    logRow.axis = UILayoutConstraintAxisHorizontal;
+    logRow.spacing = 12;
+    logRow.distribution = UIStackViewDistributionFillEqually;
+
+    UIButton *copyLog = [UIButton buttonWithType:UIButtonTypeSystem];
+    [copyLog setTitle:@"复制日志" forState:UIControlStateNormal];
+    [copyLog addTarget:self action:@selector(copyLogTapped)
+      forControlEvents:UIControlEventTouchUpInside];
+    [logRow addArrangedSubview:copyLog];
+
+    UIButton *exportLog = [UIButton buttonWithType:UIButtonTypeSystem];
+    [exportLog setTitle:@"导出日志" forState:UIControlStateNormal];
+    [exportLog addTarget:self action:@selector(exportLogTapped)
+        forControlEvents:UIControlEventTouchUpInside];
+    [logRow addArrangedSubview:exportLog];
+    [stack addArrangedSubview:logRow];
+
     self.closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [self.closeButton setTitle:@"进入工具箱（Installer / 文件 / 高级功能）" forState:UIControlStateNormal];
     [self.closeButton addTarget:self action:@selector(closeTapped)
                forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:self.closeButton];
+}
+
+// Copies the whole live log ring buffer (every printf/log_user line, not just
+// the status report above), so the log can be pasted into a bug report.
+- (void)copyLogTapped {
+    UIPasteboard.generalPasteboard.string = log_inapp_buffer_snapshot() ?: @"";
+    [self appendLine:@"[+] 已复制全部日志到剪贴板"];
+}
+
+// Writes the same snapshot to a .log file and opens the share sheet.
+- (void)exportLogTapped {
+    NSString *snapshot = log_inapp_buffer_snapshot() ?: @"";
+    NSDateFormatter *df = [[NSDateFormatter alloc] init];
+    df.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    df.dateFormat = @"yyyyMMdd-HHmmss";
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:
+        [NSString stringWithFormat:@"SemiJB27-log-%@.log", [df stringFromDate:[NSDate date]]]];
+    NSData *data = [snapshot dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data) data = [snapshot dataUsingEncoding:NSISOLatin1StringEncoding];
+    if (![data writeToFile:path atomically:YES]) {
+        [self appendLine:@"[-] 导出日志失败"];
+        return;
+    }
+    UIActivityViewController *vc = [[UIActivityViewController alloc]
+        initWithActivityItems:@[[NSURL fileURLWithPath:path]] applicationActivities:nil];
+    UIPopoverPresentationController *popover = vc.popoverPresentationController;
+    if (popover) {
+        popover.sourceView = self.view;
+        popover.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds),
+                                        CGRectGetMidY(self.view.bounds), 1.0, 1.0);
+        popover.permittedArrowDirections = 0;
+    }
+    [self presentViewController:vc animated:YES completion:nil];
 }
 
 - (void)refreshStatus {

@@ -1007,6 +1007,8 @@
 		<string>Có gì mới</string>
 		<key>Working</key>
 		<string>Đang xử lý</string>
+		<key>Export failed</key>
+		<string>Xuất thất bại</string>
 	</dict>
 </dict>
 </plist>

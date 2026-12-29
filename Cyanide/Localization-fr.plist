@@ -1007,6 +1007,8 @@
 		<string>Limite d’appairage watchOS</string>
 		<key>watchOS limit</key>
 		<string>Limite watchOS</string>
+		<key>Export failed</key>
+		<string>Échec de l'exportation</string>
 	</dict>
 </dict>
 </plist>

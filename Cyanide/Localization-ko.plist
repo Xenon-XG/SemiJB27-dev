@@ -1007,6 +1007,8 @@
 		<string>새로운 기능</string>
 		<key>Working</key>
 		<string>작업 중</string>
+		<key>Export failed</key>
+		<string>내보내기 실패</string>
 	</dict>
 </dict>
 </plist>

@@ -1007,6 +1007,8 @@
 		<string>Novità</string>
 		<key>Working</key>
 		<string>In corso</string>
+		<key>Export failed</key>
+		<string>Esportazione non riuscita</string>
 	</dict>
 </dict>
 </plist>

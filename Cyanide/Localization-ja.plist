@@ -1007,6 +1007,8 @@
 		<string>新機能</string>
 		<key>Working</key>
 		<string>処理中</string>
+		<key>Export failed</key>
+		<string>エクスポートに失敗しました</string>
 	</dict>
 </dict>
 </plist>
