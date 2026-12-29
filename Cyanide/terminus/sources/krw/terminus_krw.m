@@ -1433,6 +1433,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         KSLideResult result = {0};
         NSString *writableDirectory =
             self.reportURL.URLByDeletingLastPathComponent.path;
+        size_t availableBeforeKASLR = 0;
         for (NSUInteger attempt = 0; attempt < 2; ++attempt) {
             if (!bundled) {
                 if (![NSFileManager.defaultManager
@@ -1452,7 +1453,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             [self emit:[NSString stringWithFormat:
                 @"KASLR DISCLOSURE starting (profile=%@, timeout=%us)",
                 KRWTargetProfileName(_profile), timeoutSeconds]];
-            size_t availableBeforeKASLR = os_proc_available_memory();
+            availableBeforeKASLR = os_proc_available_memory();
             _kaslrStartTicks = mach_absolute_time();
             status = kslide_resolve(kernelcachePath.fileSystemRepresentation,
                 writableDirectory.fileSystemRepresentation,
