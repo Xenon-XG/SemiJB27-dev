@@ -17,6 +17,11 @@ static NSRecursiveLock *GlobalLock(void) {
     return lock;
 }
 
+// The recursive global lock is retained across a bulk session. Reads issued
+// by the owning thread recurse normally; all KRW operations from other threads
+// block until end, preventing both overlapping sessions and carrier interleave.
+static NSString * const KRWBulkLeaseThreadKey = @"Terminus.krw.bulk-lease";
+
 static BOOL IsCanonicalKernelAddress(uint64_t address) {
     // Accept real kernel logical addresses carrying an MTE tag in bits 59:56.
     // The unmodified tagged address is passed to the primitive.
@@ -359,7 +364,13 @@ int krw_kread_bulk_session_begin(void) {
     uint64_t start = mach_absolute_time();
     NSRecursiveLock *lock = GlobalLock();
     [lock lock];
+    BOOL keepLease = NO;
     @try {
+        if ([NSThread.currentThread.threadDictionary[KRWBulkLeaseThreadKey]
+                boolValue]) {
+            return SetError(KRWStatusInvalidArgument,
+                @"nested bulk sessions are not supported");
+        }
         if (!gContext.ready) {
             return SetError(KRWStatusNotReady,
                 @"bulk session requested before KRW initialization");
@@ -377,19 +388,27 @@ int krw_kread_bulk_session_begin(void) {
         [gContext recordAPIEvent:[NSString stringWithFormat:
             @"KRW_API bulk_session_begin PASS elapsed_ms=%llu",
             ElapsedMilliseconds(start)]];
-        // From here on the transport runs hot in the pipeline: silence the
-        // per-event formatting so the damaged heap is not asked for strings.
         [gContext setSuppressLogging:YES];
+        NSThread.currentThread.threadDictionary[KRWBulkLeaseThreadKey] = @YES;
+        keepLease = YES;
         return KRWStatusOK;
     } @finally {
-        [lock unlock];
+        // Keep the recursive lock acquired across all reads in the session.
+        // The owner thread releases both levels in bulk_session_end.
+        if (!keepLease) [lock unlock];
     }
 }
 
 int krw_kread_bulk_session_end(void) {
     uint64_t start = mach_absolute_time();
+    if (![NSThread.currentThread.threadDictionary[KRWBulkLeaseThreadKey]
+            boolValue]) {
+        return SetError(KRWStatusInvalidArgument,
+            @"bulk session must be ended by its owning thread");
+    }
     NSRecursiveLock *lock = GlobalLock();
     [lock lock];
+    BOOL ended = NO;
     @try {
         if (!gContext) {
             return SetError(KRWStatusNotReady,
@@ -404,9 +423,14 @@ int krw_kread_bulk_session_end(void) {
         [gContext recordAPIEvent:[NSString stringWithFormat:
             @"KRW_API bulk_session_end PASS elapsed_ms=%llu",
             ElapsedMilliseconds(start)]];
+        [NSThread.currentThread.threadDictionary
+            removeObjectForKey:KRWBulkLeaseThreadKey];
+        ended = YES;
         return KRWStatusOK;
     } @finally {
+        // Release end's recursive acquisition, then the lease acquired by begin.
         [lock unlock];
+        if (ended) [lock unlock];
     }
 }
 
