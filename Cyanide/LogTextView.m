@@ -108,6 +108,9 @@ static char  log_file_path_c[1024]   = {0};
 static FILE     *live_log_file        = NULL;
 static char      live_log_path_c[1024] = {0};
 static uint64_t  live_last_fsync_ns   = 0;
+// While kernel-sensitive work runs, every emitted line is forced to media.
+// The normal 50 ms / 1 s cadence resumes immediately at critical_end.
+static int       log_force_sync_each_line = 0;
 
 static NSURL *log_session_dir_url(void);   // defined below
 
@@ -151,9 +154,10 @@ static void live_log_append(const char *stamped_line, bool sessionActive) {
     if (!live_log_file) return;
     fprintf(live_log_file, "%s\n", stamped_line);
     fflush(live_log_file);   // survives close / jetsam / resource kill
-    if (!sessionActive) {
+    if (!sessionActive || log_force_sync_each_line) {
         uint64_t nowNS = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
-        if (nowNS - live_last_fsync_ns >= LIVE_LOG_FSYNC_INTERVAL_NS) {
+        if (log_force_sync_each_line ||
+            nowNS - live_last_fsync_ns >= LIVE_LOG_FSYNC_INTERVAL_NS) {
             fcntl(fileno(live_log_file), F_FULLFSYNC, 0);   // panic-durable
             live_last_fsync_ns = nowNS;
         }
@@ -226,7 +230,8 @@ static void log_write_raw_internal(const char *msg, int skipTimestamp) {
                 // is not perturbed by a flash write per line -- worst case we
                 // lose the last LOG_FSYNC_INTERVAL_NS of output.
                 uint64_t nowNS = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
-                if (nowNS - log_last_fsync_ns >= log_fsync_interval_ns) {
+                if (log_force_sync_each_line ||
+                    nowNS - log_last_fsync_ns >= log_fsync_interval_ns) {
                     // fsync() is NOT enough on Apple platforms -- it only pushes
                     // to the drive, which is why chain logs were still 0 bytes
                     // after panics. F_FULLFSYNC is the one that reaches media.
@@ -604,6 +609,41 @@ void log_live_flush(void) {
         fcntl(fileno(live_log_file), F_FULLFSYNC, 0);
         live_last_fsync_ns = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
     }
+    pthread_mutex_unlock(&log_mutex);
+}
+
+void log_durable_critical_begin(const char *reason) {
+    pthread_mutex_lock(&log_mutex);
+    log_force_sync_each_line = 1;
+    if (log_file) {
+        fflush(log_file);
+        fcntl(fileno(log_file), F_FULLFSYNC, 0);
+        log_last_fsync_ns = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    }
+    live_log_open_if_needed();
+    if (live_log_file) {
+        fflush(live_log_file);
+        fcntl(fileno(live_log_file), F_FULLFSYNC, 0);
+        live_last_fsync_ns = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    }
+    pthread_mutex_unlock(&log_mutex);
+    log_user("[LOG] Durable KRW logging enabled (%s).\n", reason ?: "unspecified");
+}
+
+void log_durable_critical_end(const char *reason) {
+    log_user("[LOG] Durable KRW logging ended (%s).\n", reason ?: "unspecified");
+    pthread_mutex_lock(&log_mutex);
+    if (log_file) {
+        fflush(log_file);
+        fcntl(fileno(log_file), F_FULLFSYNC, 0);
+        log_last_fsync_ns = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    }
+    if (live_log_file) {
+        fflush(live_log_file);
+        fcntl(fileno(live_log_file), F_FULLFSYNC, 0);
+        live_last_fsync_ns = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    }
+    log_force_sync_each_line = 0;
     pthread_mutex_unlock(&log_mutex);
 }
 

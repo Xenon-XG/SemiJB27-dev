@@ -42,6 +42,9 @@ void log_session_critical_end(BOOL switched);
 // already fflush()'d (survives a normal close); call this to also make it
 // panic-durable up to now (e.g. on app backgrounding). Safe to call anytime.
 void log_live_flush(void);
+// Force every completed line to stable media during a crash-sensitive KRW run.
+void log_durable_critical_begin(const char *reason);
+void log_durable_critical_end(const char *reason);
 
 // Absolute path of the most recent session log file, or nil if none exist.
 NSString * _Nullable log_most_recent_session_path(void);
